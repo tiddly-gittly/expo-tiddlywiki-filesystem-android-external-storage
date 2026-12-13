@@ -15,19 +15,23 @@ internal object TiddlyWikiParser {
    * Returns a JSON array string ready for injection into TiddlyWiki boot store.
    */
   fun batchParseTidFiles(filePaths: List<String>, quickLoadMode: Boolean): String {
-    // Use sequential stream (not parallelStream) to preserve input order.
-    // The JS side relies on result ordering to map titles back to file paths
-    // when building the tiddler index.
+    // Preserve provenance for every expanded result; one file can contain
+    // several tiddlers and positional mapping is never sufficient.
     val results = filePaths.stream().map { path ->
       try {
         val parsed = parseTiddlerFile(path, quickLoadMode)
         // Tag result with filepath so JS side can map correctly regardless of order
         when (parsed) {
           is JSONObject -> parsed.put("_filepath", path)
+          is JSONArray -> {
+            for (i in 0 until parsed.length()) {
+              parsed.getJSONObject(i).put("_filepath", path)
+            }
+          }
         }
         parsed
       } catch (e: Exception) {
-        null
+        throw IllegalStateException("Failed to parse tiddler file: $path", e)
       }
     }.toList()
 
